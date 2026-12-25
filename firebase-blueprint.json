@@ -1,0 +1,473 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and planning preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "dateFormat": { "type": "string", "enum": ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "currency", "dateFormat", "createdAt", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Core event record owned by an organiser.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "searchRadiusKm": { "type": "number" },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "participantCount": { "type": "integer" },
+        "totalBudget": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "indoorOutdoor": { "type": "string", "enum": ["indoor", "outdoor", "either"] },
+        "venueRequirements": { "type": "string", "maxLength": 1000 },
+        "foodRequirements": { "type": "string", "maxLength": 1000 },
+        "dietaryNotes": { "type": "string", "maxLength": 600 },
+        "equipmentNeeds": { "type": "string", "maxLength": 1000 },
+        "organiserNotes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["draft", "planning", "planned", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "eventType",
+        "location",
+        "startDate",
+        "endDate",
+        "participantCount",
+        "totalBudget",
+        "currency",
+        "indoorOutdoor",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EventPlan": {
+      "title": "EventPlan",
+      "description": "Consolidated multi-agent event plan summary and metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "executiveSummary": { "type": "string", "maxLength": 4000 },
+        "assumptions": { "type": "array" },
+        "warnings": { "type": "array" },
+        "missingInformation": { "type": "array" },
+        "planVersion": { "type": "integer" },
+        "generatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "executiveSummary", "planVersion", "generatedAt", "createdAt", "updatedAt"]
+    },
+    "VenueRecord": {
+      "title": "VenueRecord",
+      "description": "Discovered or shortlisted venue with provenance and verification status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "venueType": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 300 },
+        "distanceLabel": { "type": "string", "maxLength": 80 },
+        "capacityLabel": { "type": "string", "maxLength": 120 },
+        "estimatedRentalNote": { "type": "string", "maxLength": 200 },
+        "availabilityNote": { "type": "string", "maxLength": 200 },
+        "suitabilityReason": { "type": "string", "maxLength": 800 },
+        "contactNote": { "type": "string", "maxLength": 200 },
+        "ratingLabel": { "type": "string", "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "imageLabel": { "type": "string", "maxLength": 160 },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["confirmed", "api_sourced", "estimated", "demo_data", "unknown"] },
+        "retrievedAt": { "type": "string", "maxLength": 64 },
+        "isShortlisted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "name", "address", "sourceName", "verificationStatus", "retrievedAt", "isShortlisted", "createdAt", "updatedAt"]
+    },
+    "CateringRecord": {
+      "title": "CateringRecord",
+      "description": "Catering option or package associated with an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "packageName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mealType": { "type": "string", "maxLength": 100 },
+        "dietaryTags": { "type": "array" },
+        "perPersonEstimate": { "type": "number" },
+        "participantCount": { "type": "integer" },
+        "menuSummary": { "type": "string", "maxLength": 800 },
+        "allergenNote": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "imageLabel": { "type": "string", "maxLength": 160 },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["confirmed", "api_sourced", "estimated", "demo_data", "unknown"] },
+        "retrievedAt": { "type": "string", "maxLength": 64 },
+        "isSelected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "providerName", "packageName", "perPersonEstimate", "participantCount", "sourceName", "verificationStatus", "retrievedAt", "isSelected", "createdAt", "updatedAt"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Deterministic budget line item for an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["venue", "food", "equipment", "decoration", "transport", "marketing", "staff", "contingency", "other"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "isConfirmed": { "type": "boolean" },
+        "estimateLabel": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "category", "name", "quantity", "unitPrice", "isConfirmed", "estimateLabel", "createdAt", "updatedAt"]
+    },
+    "ScheduleItem": {
+      "title": "ScheduleItem",
+      "description": "Timeline session item for an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayNumber": { "type": "integer" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "category": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "dayNumber", "date", "title", "startTime", "endTime", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Actionable event planning task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["venue", "catering", "technical", "marketing", "registration", "logistics", "safety", "finance"] },
+        "roleLabel": { "type": "string", "maxLength": 100 },
+        "assignee": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "title", "category", "roleLabel", "assignee", "dueDate", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "RiskItem": {
+      "title": "RiskItem",
+      "description": "Event risk register item with mitigation guidance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+        "likelihood": { "type": "string", "enum": ["high", "medium", "low"] },
+        "explanation": { "type": "string", "maxLength": 800 },
+        "mitigation": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["open", "mitigated"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "title", "severity", "likelihood", "explanation", "mitigation", "status", "createdAt", "updatedAt"]
+    },
+    "ResearchSource": {
+      "title": "ResearchSource",
+      "description": "Provenance record for external or dataset research.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sourceType": { "type": "string", "maxLength": 80 },
+        "sourceUrl": { "type": "string", "maxLength": 600 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "verificationStatus": { "type": "string", "enum": ["confirmed", "api_sourced", "estimated", "demo_data", "unknown"] },
+        "retrievedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "sourceName", "sourceType", "verificationStatus", "retrievedAt", "createdAt", "updatedAt"]
+    },
+    "WeatherSnapshot": {
+      "title": "WeatherSnapshot",
+      "description": "Weather forecast snapshot or horizon notice for an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "location": { "type": "string", "maxLength": 200 },
+        "forecastAvailable": { "type": "boolean" },
+        "horizonNote": { "type": "string", "maxLength": 600 },
+        "dailySummary": { "type": "array" },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 400 },
+        "retrievedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "location", "forecastAvailable", "horizonNote", "sourceName", "retrievedAt", "createdAt", "updatedAt"]
+    },
+    "AgentRun": {
+      "title": "AgentRun",
+      "description": "Execution trace record for specialist agents.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["completed", "partial", "failed"] },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "toolsInvoked": { "type": "array" },
+        "warnings": { "type": "array" },
+        "durationMs": { "type": "integer" },
+        "version": { "type": "integer" },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "agentName", "status", "summary", "durationMs", "version", "startedAt", "completedAt", "createdAt", "updatedAt"]
+    },
+    "AssistantMessage": {
+      "title": "AssistantMessage",
+      "description": "Conversational planning assistant message scoped to an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "changesSummary": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "role", "content", "createdAt", "updatedAt"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "User-bookmarked venue or catering package.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["venue", "catering"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "location": { "type": "string", "maxLength": 200 },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "sourceUrl": { "type": "string", "maxLength": 600 },
+        "verificationStatus": { "type": "string", "enum": ["confirmed", "api_sourced", "estimated", "demo_data", "unknown"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "itemType", "title", "sourceName", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app planning reminder or warning notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "category": { "type": "string", "enum": ["task", "budget", "weather", "research", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "message", "category", "read", "createdAt", "updatedAt"]
+    },
+    "PublicEvent": {
+      "title": "PublicEvent",
+      "description": "Public non-PII event listing and live seat availability counters for registration pages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "venueName": { "type": "string", "maxLength": 220 },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "participantCount": { "type": "integer" },
+        "registeredCount": { "type": "integer" },
+        "registrationOpen": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "eventType", "location", "startDate", "endDate", "participantCount", "registeredCount", "registrationOpen", "createdAt", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Participant registration record scoped to an event, keyed deterministically by email hash to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "department": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["confirmed", "cancelled"] },
+        "emailStatus": { "type": "string", "enum": ["pending", "sent", "failed"] },
+        "emailMessageId": { "type": "string", "maxLength": 200 },
+        "emailError": { "type": "string", "maxLength": 400 },
+        "registeredAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "registrationCode", "eventId", "ownerId", "submittedByUid", "fullName", "email", "phone", "status", "emailStatus", "registeredAt", "createdAt", "updatedAt"]
+    },
+    "RegistrationLock": {
+      "title": "RegistrationLock",
+      "description": "Non-PII duplicate-registration sentinel keyed by email hash for an event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and display preferences."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "User-owned event documents."
+    },
+    "/events/{eventId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/EventPlan" },
+      "description": "Consolidated multi-agent event plans."
+    },
+    "/events/{eventId}/venues/{venueId}": {
+      "schema": { "$ref": "#/entities/VenueRecord" },
+      "description": "Discovered and shortlisted venues for an event."
+    },
+    "/events/{eventId}/catering/{cateringId}": {
+      "schema": { "$ref": "#/entities/CateringRecord" },
+      "description": "Catering options and packages for an event."
+    },
+    "/events/{eventId}/budgetItems/{itemId}": {
+      "schema": { "$ref": "#/entities/BudgetItem" },
+      "description": "Budget line items for an event."
+    },
+    "/events/{eventId}/scheduleItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ScheduleItem" },
+      "description": "Schedule sessions for an event."
+    },
+    "/events/{eventId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Actionable planning tasks for an event."
+    },
+    "/events/{eventId}/risks/{riskId}": {
+      "schema": { "$ref": "#/entities/RiskItem" },
+      "description": "Risk register entries for an event."
+    },
+    "/events/{eventId}/researchSources/{sourceId}": {
+      "schema": { "$ref": "#/entities/ResearchSource" },
+      "description": "Provenance sources for an event."
+    },
+    "/events/{eventId}/weatherSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/WeatherSnapshot" },
+      "description": "Weather forecast snapshots for an event."
+    },
+    "/events/{eventId}/agentRuns/{runId}": {
+      "schema": { "$ref": "#/entities/AgentRun" },
+      "description": "Agent execution logs for an event."
+    },
+    "/events/{eventId}/assistantMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/AssistantMessage" },
+      "description": "AI planning assistant conversation messages scoped to an event."
+    },
+    "/savedItems/{savedId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "User-saved venues and catering items."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User-owned in-app planning notifications."
+    },
+    "/publicEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/PublicEvent" },
+      "description": "Public non-PII event summary and live seat counter for registration."
+    },
+    "/events/{eventId}/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Participant registrations scoped to an event."
+    },
+    "/events/{eventId}/registrationLocks/{lockId}": {
+      "schema": { "$ref": "#/entities/RegistrationLock" },
+      "description": "Non-PII duplicate-prevention lock documents per email hash."
+    }
+  }
+}

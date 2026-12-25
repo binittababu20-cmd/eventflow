@@ -1,0 +1,8 @@
+{
+  "name": "EventFlow",
+  "description": "AI-powered multi-agent event planning and coordination platform for discovering venues, estimating budgets, building schedules, managing tasks, and assessing risks with transparent sources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

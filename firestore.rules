@@ -1,0 +1,708 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringArray(arr, maxItems, maxItemLen) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function hasValidTimestampsOnUpdate(data) {
+      return data.createdAt == existing().createdAt && data.updatedAt == request.time;
+    }
+
+    function isEventOwner(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId)) &&
+        get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'currency', 'dateFormat', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'currency', 'dateFormat', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalString(data, 'email', 254) &&
+        data.currency in ['INR', 'USD', 'EUR', 'GBP'] &&
+        data.dateFormat in ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'];
+    }
+
+    function isValidEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'eventType', 'location', 'startDate', 'endDate',
+          'participantCount', 'totalBudget', 'currency', 'indoorOutdoor', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'eventType', 'description', 'location', 'searchRadiusKm',
+          'startDate', 'endDate', 'startTime', 'endTime', 'participantCount', 'totalBudget',
+          'currency', 'indoorOutdoor', 'venueRequirements', 'foodRequirements', 'dietaryNotes',
+          'equipmentNeeds', 'organiserNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+        data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80 &&
+        isValidOptionalString(data, 'description', 2000) &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+        (!('searchRadiusKm' in data) || (data.searchRadiusKm is number && data.searchRadiusKm >= 1 && data.searchRadiusKm <= 200)) &&
+        data.startDate is string && data.startDate.size() == 10 &&
+        data.endDate is string && data.endDate.size() == 10 &&
+        isValidOptionalString(data, 'startTime', 10) &&
+        isValidOptionalString(data, 'endTime', 10) &&
+        data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 100000 &&
+        data.totalBudget is number && data.totalBudget >= 0 && data.totalBudget <= 1000000000 &&
+        data.currency in ['INR', 'USD', 'EUR', 'GBP'] &&
+        data.indoorOutdoor in ['indoor', 'outdoor', 'either'] &&
+        isValidOptionalString(data, 'venueRequirements', 1000) &&
+        isValidOptionalString(data, 'foodRequirements', 1000) &&
+        isValidOptionalString(data, 'dietaryNotes', 600) &&
+        isValidOptionalString(data, 'equipmentNeeds', 1000) &&
+        isValidOptionalString(data, 'organiserNotes', 2000) &&
+        data.status in ['draft', 'planning', 'planned', 'archived'];
+    }
+
+    function isValidEventPlan(data, eventId, planId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'executiveSummary', 'planVersion', 'generatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'executiveSummary', 'assumptions', 'warnings',
+          'missingInformation', 'planVersion', 'generatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == planId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.executiveSummary is string && data.executiveSummary.size() <= 4000 &&
+        (!('assumptions' in data) || isValidStringArray(data.assumptions, 20, 400)) &&
+        (!('warnings' in data) || isValidStringArray(data.warnings, 20, 400)) &&
+        (!('missingInformation' in data) || isValidStringArray(data.missingInformation, 20, 400)) &&
+        data.planVersion is int && data.planVersion >= 1 && data.planVersion <= 1000 &&
+        data.generatedAt is string && data.generatedAt.size() <= 64;
+    }
+
+    function isValidVenue(data, eventId, venueId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'name', 'address', 'sourceName', 'verificationStatus', 'retrievedAt', 'isShortlisted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'name', 'venueType', 'address', 'distanceLabel', 'capacityLabel',
+          'estimatedRentalNote', 'availabilityNote', 'suitabilityReason', 'contactNote', 'ratingLabel',
+          'imageUrl', 'imageLabel', 'sourceName', 'sourceUrl', 'verificationStatus', 'retrievedAt',
+          'isShortlisted', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == venueId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        isValidOptionalString(data, 'venueType', 100) &&
+        data.address is string && data.address.size() <= 300 &&
+        isValidOptionalString(data, 'distanceLabel', 80) &&
+        isValidOptionalString(data, 'capacityLabel', 120) &&
+        isValidOptionalString(data, 'estimatedRentalNote', 200) &&
+        isValidOptionalString(data, 'availabilityNote', 200) &&
+        isValidOptionalString(data, 'suitabilityReason', 800) &&
+        isValidOptionalString(data, 'contactNote', 200) &&
+        isValidOptionalString(data, 'ratingLabel', 60) &&
+        isValidOptionalString(data, 'imageUrl', 600) &&
+        isValidOptionalString(data, 'imageLabel', 160) &&
+        data.sourceName is string && data.sourceName.size() <= 120 &&
+        isValidOptionalString(data, 'sourceUrl', 600) &&
+        data.verificationStatus in ['confirmed', 'api_sourced', 'estimated', 'demo_data', 'unknown'] &&
+        data.retrievedAt is string && data.retrievedAt.size() <= 64 &&
+        data.isShortlisted is bool;
+    }
+
+    function isValidCatering(data, eventId, cateringId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'providerName', 'packageName', 'perPersonEstimate', 'participantCount',
+          'sourceName', 'verificationStatus', 'retrievedAt', 'isSelected', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'providerName', 'packageName', 'mealType', 'dietaryTags',
+          'perPersonEstimate', 'participantCount', 'menuSummary', 'allergenNote', 'imageUrl', 'imageLabel',
+          'sourceName', 'sourceUrl', 'verificationStatus', 'retrievedAt', 'isSelected', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == cateringId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 180 &&
+        data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 180 &&
+        isValidOptionalString(data, 'mealType', 100) &&
+        (!('dietaryTags' in data) || isValidStringArray(data.dietaryTags, 10, 60)) &&
+        data.perPersonEstimate is number && data.perPersonEstimate >= 0 && data.perPersonEstimate <= 1000000 &&
+        data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 100000 &&
+        isValidOptionalString(data, 'menuSummary', 800) &&
+        isValidOptionalString(data, 'allergenNote', 400) &&
+        isValidOptionalString(data, 'imageUrl', 600) &&
+        isValidOptionalString(data, 'imageLabel', 160) &&
+        data.sourceName is string && data.sourceName.size() <= 120 &&
+        isValidOptionalString(data, 'sourceUrl', 600) &&
+        data.verificationStatus in ['confirmed', 'api_sourced', 'estimated', 'demo_data', 'unknown'] &&
+        data.retrievedAt is string && data.retrievedAt.size() <= 64 &&
+        data.isSelected is bool;
+    }
+
+    function isValidBudgetItem(data, eventId, itemId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'category', 'name', 'quantity', 'unitPrice', 'isConfirmed', 'estimateLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'category', 'name', 'quantity', 'unitPrice', 'isConfirmed', 'estimateLabel', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == itemId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.category in ['venue', 'food', 'equipment', 'decoration', 'transport', 'marketing', 'staff', 'contingency', 'other'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000 &&
+        data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000000 &&
+        data.isConfirmed is bool &&
+        data.estimateLabel is string && data.estimateLabel.size() <= 80 &&
+        isValidOptionalString(data, 'notes', 500);
+    }
+
+    function isValidScheduleItem(data, eventId, itemId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'dayNumber', 'date', 'title', 'startTime', 'endTime', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'dayNumber', 'date', 'title', 'startTime', 'endTime', 'category', 'notes', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == itemId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 60 &&
+        data.date is string && data.date.size() == 10 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10 &&
+        data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10 &&
+        isValidOptionalString(data, 'category', 60) &&
+        isValidOptionalString(data, 'notes', 500) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000;
+    }
+
+    function isValidTaskItem(data, eventId, taskId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'title', 'category', 'roleLabel', 'assignee', 'dueDate', 'priority', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'title', 'category', 'roleLabel', 'assignee', 'dueDate', 'priority', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == taskId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category in ['venue', 'catering', 'technical', 'marketing', 'registration', 'logistics', 'safety', 'finance'] &&
+        data.roleLabel is string && data.roleLabel.size() <= 100 &&
+        data.assignee is string && data.assignee.size() <= 120 &&
+        data.dueDate is string && data.dueDate.size() == 10 &&
+        data.priority in ['high', 'medium', 'low'] &&
+        data.status in ['pending', 'in_progress', 'completed'] &&
+        isValidOptionalString(data, 'notes', 500);
+    }
+
+    function isValidRiskItem(data, eventId, riskId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'title', 'severity', 'likelihood', 'explanation', 'mitigation', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'title', 'category', 'severity', 'likelihood', 'explanation', 'mitigation', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == riskId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidOptionalString(data, 'category', 80) &&
+        data.severity in ['high', 'medium', 'low'] &&
+        data.likelihood in ['high', 'medium', 'low'] &&
+        data.explanation is string && data.explanation.size() <= 800 &&
+        data.mitigation is string && data.mitigation.size() <= 800 &&
+        data.status in ['open', 'mitigated'];
+    }
+
+    function isValidResearchSource(data, eventId, sourceId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'sourceName', 'sourceType', 'verificationStatus', 'retrievedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'sourceName', 'sourceType', 'sourceUrl', 'summary', 'verificationStatus', 'retrievedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == sourceId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 160 &&
+        data.sourceType is string && data.sourceType.size() <= 80 &&
+        isValidOptionalString(data, 'sourceUrl', 600) &&
+        isValidOptionalString(data, 'summary', 800) &&
+        data.verificationStatus in ['confirmed', 'api_sourced', 'estimated', 'demo_data', 'unknown'] &&
+        data.retrievedAt is string && data.retrievedAt.size() <= 64;
+    }
+
+    function isValidWeatherSnapshot(data, eventId, snapshotId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'location', 'forecastAvailable', 'horizonNote', 'sourceName', 'retrievedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'location', 'forecastAvailable', 'horizonNote', 'dailySummary', 'sourceName', 'sourceUrl', 'retrievedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == snapshotId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.location is string && data.location.size() <= 200 &&
+        data.forecastAvailable is bool &&
+        data.horizonNote is string && data.horizonNote.size() <= 600 &&
+        (!('dailySummary' in data) || isValidStringArray(data.dailySummary, 16, 300)) &&
+        data.sourceName is string && data.sourceName.size() <= 120 &&
+        isValidOptionalString(data, 'sourceUrl', 400) &&
+        data.retrievedAt is string && data.retrievedAt.size() <= 64;
+    }
+
+    function isValidAgentRun(data, eventId, runId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'agentName', 'status', 'summary', 'durationMs', 'version', 'startedAt', 'completedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'agentName', 'status', 'summary', 'toolsInvoked', 'warnings', 'durationMs', 'version', 'startedAt', 'completedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == runId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.agentName is string && data.agentName.size() <= 100 &&
+        data.status in ['completed', 'partial', 'failed'] &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        (!('toolsInvoked' in data) || isValidStringArray(data.toolsInvoked, 12, 80)) &&
+        (!('warnings' in data) || isValidStringArray(data.warnings, 12, 300)) &&
+        data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 600000 &&
+        data.version is int && data.version >= 1 && data.version <= 1000 &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        data.completedAt is string && data.completedAt.size() <= 64;
+    }
+
+    function isValidAssistantMessage(data, eventId, messageId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'ownerId', 'role', 'content', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'ownerId', 'role', 'content', 'changesSummary', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == messageId &&
+        data.eventId == eventId &&
+        data.ownerId == request.auth.uid &&
+        data.role in ['user', 'assistant'] &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        isValidOptionalString(data, 'changesSummary', 1000);
+    }
+
+    function isValidSavedItem(data, savedId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'itemType', 'title', 'sourceName', 'verificationStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'itemType', 'title', 'subtitle', 'location', 'sourceName', 'sourceUrl', 'verificationStatus', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == savedId &&
+        data.ownerId == request.auth.uid &&
+        data.itemType in ['venue', 'catering'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        isValidOptionalString(data, 'subtitle', 300) &&
+        isValidOptionalString(data, 'location', 200) &&
+        data.sourceName is string && data.sourceName.size() <= 120 &&
+        isValidOptionalString(data, 'sourceUrl', 600) &&
+        data.verificationStatus in ['confirmed', 'api_sourced', 'estimated', 'demo_data', 'unknown'] &&
+        isValidOptionalString(data, 'notes', 500);
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'message', 'category', 'read', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'eventId', 'title', 'message', 'category', 'read', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == notificationId &&
+        data.ownerId == request.auth.uid &&
+        isValidOptionalString(data, 'eventId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.category in ['task', 'budget', 'weather', 'research', 'system'] &&
+        data.read is bool;
+    }
+
+    function isValidPublicEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'eventType', 'location', 'startDate', 'endDate',
+          'participantCount', 'registeredCount', 'registrationOpen', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'eventType', 'description', 'location', 'venueName',
+          'startDate', 'endDate', 'startTime', 'endTime', 'participantCount',
+          'registeredCount', 'registrationOpen', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+        data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 80 &&
+        isValidOptionalString(data, 'description', 2000) &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+        isValidOptionalString(data, 'venueName', 220) &&
+        data.startDate is string && data.startDate.size() == 10 &&
+        data.endDate is string && data.endDate.size() == 10 &&
+        isValidOptionalString(data, 'startTime', 10) &&
+        isValidOptionalString(data, 'endTime', 10) &&
+        data.participantCount is int && data.participantCount >= 1 && data.participantCount <= 100000 &&
+        data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= 100000 &&
+        data.registrationOpen is bool;
+    }
+
+    function isValidRegistration(data, eventId, registrationId) {
+      return data.keys().hasAll([
+          'id', 'registrationCode', 'eventId', 'ownerId', 'submittedByUid',
+          'fullName', 'email', 'phone', 'status', 'emailStatus', 'registeredAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'registrationCode', 'eventId', 'ownerId', 'submittedByUid',
+          'fullName', 'email', 'phone', 'department', 'status', 'emailStatus',
+          'emailMessageId', 'emailError', 'registeredAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == registrationId &&
+        data.registrationCode is string && data.registrationCode.size() >= 4 && data.registrationCode.size() <= 40 &&
+        data.eventId == eventId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.submittedByUid is string && data.submittedByUid.size() >= 1 && data.submittedByUid.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+        isValidOptionalString(data, 'department', 160) &&
+        data.status in ['confirmed', 'cancelled'] &&
+        data.emailStatus in ['pending', 'sent', 'failed'] &&
+        isValidOptionalString(data, 'emailMessageId', 200) &&
+        isValidOptionalString(data, 'emailError', 400) &&
+        data.registeredAt is string && data.registeredAt.size() <= 64;
+    }
+
+    function isValidRegistrationLock(data, eventId, lockId) {
+      return data.keys().hasAll(['id', 'eventId', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'eventId', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.id == lockId &&
+        data.eventId == eventId &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) && hasValidTimestampsOnCreate(incoming());
+      allow update: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) && hasValidTimestampsOnUpdate(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'currency', 'dateFormat', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(eventId) &&
+        isValidEvent(incoming(), eventId) && hasValidTimestampsOnCreate(incoming());
+      allow update: if isVerifiedUser() && isValidId(eventId) &&
+        isValidEvent(incoming(), eventId) && hasValidTimestampsOnUpdate(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'eventType', 'description', 'location', 'searchRadiusKm', 'startDate', 'endDate',
+          'startTime', 'endTime', 'participantCount', 'totalBudget', 'currency', 'indoorOutdoor',
+          'venueRequirements', 'foodRequirements', 'dietaryNotes', 'equipmentNeeds', 'organiserNotes',
+          'status', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+
+      match /plans/{planId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(planId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(planId) &&
+          isValidEventPlan(incoming(), eventId, planId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(planId) &&
+          isValidEventPlan(incoming(), eventId, planId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'executiveSummary', 'assumptions', 'warnings', 'missingInformation', 'planVersion', 'generatedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(planId) && isEventOwner(eventId);
+      }
+
+      match /venues/{venueId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(venueId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(venueId) &&
+          isValidVenue(incoming(), eventId, venueId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(venueId) &&
+          isValidVenue(incoming(), eventId, venueId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'venueType', 'address', 'distanceLabel', 'capacityLabel', 'estimatedRentalNote',
+            'availabilityNote', 'suitabilityReason', 'contactNote', 'ratingLabel', 'imageUrl', 'imageLabel',
+            'sourceName', 'sourceUrl', 'verificationStatus', 'retrievedAt', 'isShortlisted', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(venueId) && isEventOwner(eventId);
+      }
+
+      match /catering/{cateringId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(cateringId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(cateringId) &&
+          isValidCatering(incoming(), eventId, cateringId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(cateringId) &&
+          isValidCatering(incoming(), eventId, cateringId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'providerName', 'packageName', 'mealType', 'dietaryTags', 'perPersonEstimate', 'participantCount',
+            'menuSummary', 'allergenNote', 'imageUrl', 'imageLabel', 'sourceName', 'sourceUrl',
+            'verificationStatus', 'retrievedAt', 'isSelected', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(cateringId) && isEventOwner(eventId);
+      }
+
+      match /budgetItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(itemId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) &&
+          isValidBudgetItem(incoming(), eventId, itemId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) &&
+          isValidBudgetItem(incoming(), eventId, itemId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'name', 'quantity', 'unitPrice', 'isConfirmed', 'estimateLabel', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) && isEventOwner(eventId);
+      }
+
+      match /scheduleItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(itemId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) &&
+          isValidScheduleItem(incoming(), eventId, itemId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) &&
+          isValidScheduleItem(incoming(), eventId, itemId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'dayNumber', 'date', 'title', 'startTime', 'endTime', 'category', 'notes', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(itemId) && isEventOwner(eventId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(taskId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(taskId) &&
+          isValidTaskItem(incoming(), eventId, taskId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(taskId) &&
+          isValidTaskItem(incoming(), eventId, taskId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'roleLabel', 'assignee', 'dueDate', 'priority', 'status', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(taskId) && isEventOwner(eventId);
+      }
+
+      match /risks/{riskId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(riskId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(riskId) &&
+          isValidRiskItem(incoming(), eventId, riskId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(riskId) &&
+          isValidRiskItem(incoming(), eventId, riskId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'severity', 'likelihood', 'explanation', 'mitigation', 'status', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(riskId) && isEventOwner(eventId);
+      }
+
+      match /researchSources/{sourceId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(sourceId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(sourceId) &&
+          isValidResearchSource(incoming(), eventId, sourceId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(sourceId) &&
+          isValidResearchSource(incoming(), eventId, sourceId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceName', 'sourceType', 'sourceUrl', 'summary', 'verificationStatus', 'retrievedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(sourceId) && isEventOwner(eventId);
+      }
+
+      match /weatherSnapshots/{snapshotId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(snapshotId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(snapshotId) &&
+          isValidWeatherSnapshot(incoming(), eventId, snapshotId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(snapshotId) &&
+          isValidWeatherSnapshot(incoming(), eventId, snapshotId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'location', 'forecastAvailable', 'horizonNote', 'dailySummary', 'sourceName', 'sourceUrl', 'retrievedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(snapshotId) && isEventOwner(eventId);
+      }
+
+      match /agentRuns/{runId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(runId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(runId) &&
+          isValidAgentRun(incoming(), eventId, runId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(runId) &&
+          isValidAgentRun(incoming(), eventId, runId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'summary', 'toolsInvoked', 'warnings', 'durationMs', 'version', 'completedAt', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(runId) && isEventOwner(eventId);
+      }
+
+      match /assistantMessages/{messageId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(messageId) && isEventOwner(eventId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(messageId) &&
+          isValidAssistantMessage(incoming(), eventId, messageId) && hasValidTimestampsOnCreate(incoming()) && isEventOwner(eventId);
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(messageId) &&
+          isValidAssistantMessage(incoming(), eventId, messageId) && hasValidTimestampsOnUpdate(incoming()) &&
+          isEventOwner(eventId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'changesSummary', 'updatedAt']);
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(messageId) && isEventOwner(eventId);
+      }
+
+      match /registrations/{registrationId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(registrationId) &&
+          (resource == null || existing().ownerId == request.auth.uid || existing().submittedByUid == request.auth.uid);
+        allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().submittedByUid == request.auth.uid);
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(registrationId) &&
+          isValidRegistration(incoming(), eventId, registrationId) &&
+          hasValidTimestampsOnCreate(incoming()) &&
+          incoming().submittedByUid == request.auth.uid &&
+          incoming().status == 'confirmed' &&
+          exists(/databases/$(database)/documents/publicEvents/$(eventId)) &&
+          get(/databases/$(database)/documents/publicEvents/$(eventId)).data.ownerId == incoming().ownerId &&
+          get(/databases/$(database)/documents/publicEvents/$(eventId)).data.registrationOpen == true &&
+          get(/databases/$(database)/documents/publicEvents/$(eventId)).data.registeredCount < get(/databases/$(database)/documents/publicEvents/$(eventId)).data.participantCount &&
+          getAfter(/databases/$(database)/documents/publicEvents/$(eventId)).data.registeredCount == get(/databases/$(database)/documents/publicEvents/$(eventId)).data.registeredCount + 1;
+        allow update: if isVerifiedUser() && isValidId(eventId) && isValidId(registrationId) &&
+          isValidRegistration(incoming(), eventId, registrationId) &&
+          hasValidTimestampsOnUpdate(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().submittedByUid == existing().submittedByUid &&
+          (
+            (isEventOwner(eventId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'emailStatus', 'emailMessageId', 'emailError', 'updatedAt'])) ||
+            (existing().submittedByUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['emailStatus', 'emailMessageId', 'emailError', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(registrationId) && isEventOwner(eventId);
+      }
+
+      match /registrationLocks/{lockId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(lockId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(eventId) && isValidId(lockId) &&
+          isValidRegistrationLock(incoming(), eventId, lockId) &&
+          hasValidTimestampsOnCreate(incoming()) &&
+          existsAfter(/databases/$(database)/documents/events/$(eventId)/registrations/$(lockId));
+        allow delete: if isVerifiedUser() && isValidId(eventId) && isValidId(lockId) && isEventOwner(eventId);
+      }
+    }
+
+    match /savedItems/{savedId} {
+      allow get: if isSignedIn() && isValidId(savedId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(savedId) &&
+        isValidSavedItem(incoming(), savedId) && hasValidTimestampsOnCreate(incoming());
+      allow update: if isVerifiedUser() && isValidId(savedId) &&
+        isValidSavedItem(incoming(), savedId) && hasValidTimestampsOnUpdate(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'location', 'notes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(savedId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) && hasValidTimestampsOnCreate(incoming());
+      allow update: if isVerifiedUser() && isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) && hasValidTimestampsOnUpdate(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /publicEvents/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if isSignedIn() && existing().registrationOpen == true;
+      allow create: if isVerifiedUser() && isValidId(eventId) &&
+        isValidPublicEvent(incoming(), eventId) &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().registeredCount == 0 &&
+        isEventOwner(eventId);
+      allow update: if isVerifiedUser() && isValidId(eventId) &&
+        isValidPublicEvent(incoming(), eventId) &&
+        hasValidTimestampsOnUpdate(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        (
+          (
+            isEventOwner(eventId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'eventType', 'description', 'location', 'venueName',
+              'startDate', 'endDate', 'startTime', 'endTime',
+              'participantCount', 'registeredCount', 'registrationOpen', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().registrationOpen == true &&
+            existing().registeredCount < existing().participantCount &&
+            incoming().registeredCount == existing().registeredCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}
